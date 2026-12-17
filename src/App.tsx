@@ -50,6 +50,10 @@ export default function App() {
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.8);
+  const [seeking, setSeeking] = useState(false);
+  const [seekPos, setSeekPos] = useState(0);
+  const seekingRef = useRef(false);
+  const seekPosRef = useRef(0);
   const [slideshow, setSlideshow] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
 
@@ -308,7 +312,7 @@ export default function App() {
               <div className="grid">
                 {visible.map((item) => (
                   <div key={item.path} className="card glass-soft" onClick={() => playItem(item)}>
-                    <div className="thumb video-thumb">▶ 视频</div>
+                    <VideoThumb path={item.path} />
                     <div className="card-title">{item.title}</div>
                   </div>
                 ))}
@@ -398,8 +402,25 @@ export default function App() {
             min={0}
             max={Math.max(duration, 0.1)}
             step={0.1}
-            value={Math.min(position, duration || 0)}
-            onChange={(e) => seekTo(Number(e.target.value))}
+            value={seeking ? seekPos : Math.min(position, duration || 0)}
+            onPointerDown={() => {
+              seekingRef.current = true;
+              setSeeking(true);
+              seekPosRef.current = position;
+              setSeekPos(position);
+            }}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              seekPosRef.current = v;
+              setSeekPos(v);
+              if (!seekingRef.current) seekTo(v);
+            }}
+            onPointerUp={() => {
+              const v = seekPosRef.current;
+              seekingRef.current = false;
+              setSeeking(false);
+              seekTo(v);
+            }}
           />
           <div className="times">
             <span>{fmt(position)}</span>
@@ -432,6 +453,33 @@ export default function App() {
         onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onEnded={() => stepAudio(1)}
+      />
+    </div>
+  );
+}
+
+function VideoThumb({ path }: { path: string }) {
+  const [ready, setReady] = useState(false);
+  return (
+    <div className="thumb video-thumb">
+      {!ready && <span className="thumb-fallback">▶ 视频</span>}
+      <video
+        className="thumb-video"
+        src={convertFileSrc(path)}
+        preload="metadata"
+        muted
+        playsInline
+        style={{ opacity: ready ? 1 : 0 }}
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          try {
+            v.currentTime = Math.min(1, (v.duration || 2) / 2);
+          } catch {
+            /* ignore */
+          }
+        }}
+        onSeeked={() => setReady(true)}
+        onLoadedData={() => setReady(true)}
       />
     </div>
   );
